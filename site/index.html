@@ -83,6 +83,11 @@ const DATA = [
     ["Resentful",  ["Bitter", "Jealous"]],
     ["Angry",      ["Furious", "Enraged"]],
     ["Critical",   ["Skeptical", "Dismissive"]] ]},
+  { name: "Heartbroken", hue: 330, kids: [
+    ["Grieving", ["Mourning", "Missing someone"]],
+    ["Rejected", ["Excluded", "Left out"]],
+    ["Betrayed", ["Deceived", "Used"]],
+    ["Longing",  ["Nostalgic", "Homesick"]] ]},
   { name: "Scared", hue: 280, kids: [
     ["Anxious",     ["Worried", "Nervous"]],
     ["Insecure",    ["Inadequate", "Inferior"]],
@@ -93,14 +98,29 @@ const DATA = [
     ["Hurt",    ["Disappointed", "Wounded"]],
     ["Guilty",  ["Ashamed", "Remorseful"]],
     ["Down",    ["Gloomy", "Empty"]] ]},
+  { name: "Disgusted", hue: 85, kids: [
+    ["Embarrassed",   ["Humiliated", "Self-conscious"]],
+    ["Disapproving",  ["Offended", "Judgmental"]],
+    ["Repulsed",      ["Revolted", "Appalled"]],
+    ["Uncomfortable", ["Awkward", "Uneasy"]] ]},
+  { name: "Tired", hue: "gray", kids: [
+    ["Bored",       ["Indifferent", "Restless"]],
+    ["Exhausted",   ["Drained", "Sleepy"]],
+    ["Numb",        ["Detached", "Blank"]],
+    ["Unmotivated", ["Stuck", "Apathetic"]] ]},
   { name: "Peaceful", hue: 140, kids: [
-    ["Content",  ["Satisfied", "Comfortable"]],
+    ["Content",  ["Satisfied", "Comfortable", "Relieved"]],
     ["Calm",     ["Relaxed", "Serene"]],
     ["Grateful", ["Thankful", "Fortunate"]],
     ["Loving",   ["Tender", "Trusting"]] ]},
+  { name: "Surprised", hue: 185, kids: [
+    ["Startled", ["Shocked", "Jumpy"]],
+    ["Amazed",   ["Astonished", "Awed"]],
+    ["Moved",    ["Touched", "Inspired"]],
+    ["Curious",  ["Interested", "Intrigued"]] ]},
 ];
 
-const R0 = 70, R1 = 200, R2 = 330, R3 = 495;   // ring radii
+const R0 = 62, R1 = 195, R2 = 330, R3 = 495;   // ring radii
 const NS = "http://www.w3.org/2000/svg";
 const svg = document.getElementById("wheel");
 const result = document.getElementById("result");
@@ -123,7 +143,9 @@ function el(tag, attrs, parent) {
   return e;
 }
 function color(hue, level) {
-  const light = [52, 66, 80][level], sat = [70, 62, 55][level];
+  const light = [52, 66, 80][level];
+  if (hue === "gray") return `hsl(30 8% ${light}%)`;
+  const sat = [70, 62, 55][level];
   return `hsl(${hue} ${sat}% ${light}%)`;
 }
 
@@ -140,6 +162,9 @@ function addLabel(text, r1, r2, a, size, kind, cls) {
   const t = el("text", { x, y, class: "lbl " + (cls || ""), "font-size": size,
     "text-anchor": "middle", "dominant-baseline": "central" }, spinner);
   t.textContent = text;
+  const room = kind === "radial" ? (r2 - r1) - 16 : 2 * ((r1 + r2) / 2) * Math.sin(Math.PI / DATA.length) - 10;
+  const len = t.getComputedTextLength();
+  if (len > room) t.setAttribute("font-size", (size * room / len).toFixed(1));
   labels.push({ t, x, y, a, kind });
 }
 function orientLabels() {
@@ -205,7 +230,7 @@ DATA.forEach((core, i) => {
   coreSeg.el = el("path", { d: arcPath(R0, R1, a1, a2), fill: color(core.hue, 0), class: "seg" }, spinner);
   coreSeg.el.addEventListener("click", () => select(coreSeg));
   allSegs.push(coreSeg);
-  addLabel(core.name, R0, R1, (a1 + a2) / 2, 30, "tangent", "core");
+  addLabel(core.name, R0, R1, (a1 + a2) / 2, 26, "radial", "core");
 
   const midSpan = coreSpan / core.kids.length;
   core.kids.forEach(([mid, outers], j) => {
@@ -256,6 +281,16 @@ tabQuiz.addEventListener("click", () => showTab("quiz"));
 
 // ---------- Quiz ----------
 const DESC = {
+  Heartbroken: "Loss, rejection or longing", Tired: "Low energy, flat or bored",
+  Disgusted: "Something feels wrong, gross or awkward", Surprised: "Caught off guard, amazed or curious",
+  Grieving: "Lost someone or something important", Rejected: "Pushed away or not wanted",
+  Betrayed: "Someone broke my trust", Longing: "Missing something or someone",
+  Bored: "Nothing holds my interest", Exhausted: "Out of energy",
+  Numb: "Can't feel much of anything", Unmotivated: "Can't get going",
+  Embarrassed: "Wish people hadn't seen that", Disapproving: "Don't like what someone did",
+  Repulsed: "Want to get away from it", Uncomfortable: "Something feels off",
+  Startled: "Caught off guard", Amazed: "Struck by something remarkable",
+  Moved: "Touched deep down", Curious: "Want to know more",
   Joyful: "Energized, lighthearted, glad", Powerful: "Strong, capable, valued", Peaceful: "Settled, at ease, warm",
   Mad: "Something is wrong or unfair", Scared: "Something might go wrong", Sad: "Something is missing or lost",
   Excited: "Full of energy, ready for something", Playful: "In the mood for fun",
@@ -286,10 +321,15 @@ function renderQuiz(path) {
     opts = [
       { label: "Pleasant", desc: "Something I'd like to keep feeling", next: ["pleasant"], bg: "hsl(48 60% 85%)" },
       { label: "Unpleasant", desc: "Something I'd rather not feel", next: ["unpleasant"], bg: "hsl(215 50% 87%)" },
+      { label: "Mixed or hard to say", desc: "Neither, both, or not much at all", next: ["mixed"], bg: "hsl(185 40% 86%)" },
     ];
   } else if (path.length === 1) {
     title = "Which is closest?";
-    const names = path[0] === "pleasant" ? ["Joyful", "Powerful", "Peaceful"] : ["Mad", "Scared", "Sad"];
+    const names = {
+      pleasant: ["Joyful", "Powerful", "Peaceful", "Surprised"],
+      unpleasant: ["Mad", "Scared", "Sad", "Heartbroken", "Disgusted", "Tired"],
+      mixed: ["Surprised", "Tired", "Heartbroken", "Disgusted"],
+    }[path[0]];
     opts = names.map(n => ({ label: n, desc: DESC[n], next: [path[0], n], bg: color(hueOf(n), 2) }));
   } else if (path.length === 2) {
     const core = DATA.find(c => c.name === path[1]);
@@ -317,6 +357,60 @@ function renderQuiz(path) {
 
 // Short note shown with each quiz result
 const NOTE = {
+  // Heartbroken
+  Grieving: "Grief is love with nowhere to go. Give it the time it needs.",
+  Mourning: "Mourning takes as long as it takes. Be patient with yourself.",
+  "Missing someone": "Missing someone shows how much they mean to you.",
+  Rejected: "Rejection stings. It says more about the fit than about your worth.",
+  Excluded: "Being left out hurts. There are people who will want you there.",
+  "Left out": "Being left out hurts. Reach out to someone who makes you feel welcome.",
+  Betrayed: "Broken trust is hard. It's okay to take time before deciding what to do.",
+  Deceived: "Being lied to is painful. Your trust was not a mistake.",
+  Used: "Feeling used hurts. You deserve to be valued for who you are.",
+  Longing: "Longing means something matters to you. Let yourself feel it.",
+  Nostalgic: "Good memories are worth revisiting. Enjoy them.",
+  Homesick: "Missing home is natural. A call or a familiar food can help.",
+  // Tired
+  Bored: "Boredom can be a nudge to try something new.",
+  Indifferent: "Not caring right now is okay. It may pass on its own.",
+  Restless: "Restless energy needs somewhere to go. A walk can help.",
+  Exhausted: "You're running on empty. Rest if you can.",
+  Drained: "Something has taken a lot out of you. Take time to recharge.",
+  Sleepy: "Your body is asking for rest. Listen to it if you can.",
+  Numb: "Feeling numb can be a way of coping. Be gentle with yourself.",
+  Detached: "Feeling far away happens. Small things like a walk or a call can help you reconnect.",
+  Blank: "Some days the mind goes quiet. It's okay to take it slow.",
+  Unmotivated: "Low motivation happens. Start with one small step.",
+  Stuck: "Feeling stuck is frustrating. Try changing one small thing.",
+  Apathetic: "When nothing seems to matter, talking to someone can help.",
+  // Disgusted
+  Embarrassed: "Everyone has embarrassing moments. Most people forget them quickly.",
+  Humiliated: "Humiliation hurts. It doesn't define you.",
+  "Self-conscious": "Most people are too busy thinking about themselves to notice.",
+  Disapproving: "Your values matter. It's okay not to like what you saw.",
+  Offended: "Something crossed a line for you. It's fine to say so.",
+  Judgmental: "Judging is natural. Check whether you have the whole story.",
+  Repulsed: "Your instincts are telling you to keep your distance. That's okay.",
+  Revolted: "Some things are just unpleasant. It's fine to step away.",
+  Appalled: "Something seriously wrong upsets you. That speaks well of you.",
+  Uncomfortable: "Something feels off. It's worth paying attention to.",
+  Awkward: "Awkward moments pass. Most people have them more than you'd think.",
+  Uneasy: "Unease can be a useful warning. Trust it and look closer.",
+  // Surprised
+  Startled: "Being caught off guard is jarring. Take a breath and let it settle.",
+  Shocked: "A shock takes time to absorb. Go easy on yourself.",
+  Jumpy: "Your nerves are on alert. Slow breathing can help them settle.",
+  Amazed: "Amazement is a wonderful feeling. Enjoy it.",
+  Astonished: "Something unexpected and remarkable. Take it in.",
+  Awed: "Awe makes the world feel bigger. Enjoy the moment.",
+  Moved: "Being moved means something reached you. Let it.",
+  Touched: "Someone's kindness reached you. That's worth holding on to.",
+  Inspired: "Inspiration is a great feeling. Act on it while it's here.",
+  Curious: "Curiosity is a great feeling. Follow it.",
+  Interested: "Something caught your attention. Go explore it.",
+  Intrigued: "A puzzle worth solving. Enjoy figuring it out.",
+  // added to Peaceful
+  Relieved: "A weight has lifted. Let yourself relax.",
   // Joyful
   Excited: "Excitement is energy looking for somewhere to go. Enjoy it.",
   Energetic: "A good day to get things done. Make the most of it.",
