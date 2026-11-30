@@ -1,0 +1,24 @@
+{
+  "name": "feeling-wheel",
+  "version": "1.0.0",
+  "private": true,
+  "bin": {
+    "feeling-wheel": "bin/feeling-wheel.ts"
+  },
+  "scripts": {
+    "cdk": "cdk",
+    "synth": "cdk synth",
+    "deploy": "cdk deploy",
+    "deploy-site": "./deploy-site.sh"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.180.0",
+    "constructs": "^10.4.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "aws-cdk": "^2.1000.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.7.0"
+  }
+}

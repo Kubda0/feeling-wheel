@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Feeling Wheel</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+    background: #f6f4ef; color: #222;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 16px 12px 24px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #1b1b1d; color: #eee; }
+  }
+  h1 { font-size: 1.25rem; font-weight: 600; margin: 4px 0 12px; }
+  #wrap { width: min(96vw, 82vh, 760px); aspect-ratio: 1; }
+  svg { width: 100%; height: 100%; display: block; touch-action: manipulation; }
+  .seg { cursor: pointer; stroke: #fff; stroke-width: 1.5; transition: opacity .15s; }
+  @media (prefers-color-scheme: dark) { .seg { stroke: #1b1b1d; } }
+  svg.has-sel .seg { opacity: .28; }
+  svg.has-sel .seg.on { opacity: 1; }
+  .lbl { pointer-events: none; fill: #1d1d1d; font-weight: 500; }
+  .core { font-weight: 700; }
+  #center { cursor: pointer; }
+  #result {
+    margin-top: 14px; min-height: 3.2em; text-align: center;
+    font-size: 1.15rem; line-height: 1.5;
+  }
+  #result .main { font-size: 1.5rem; font-weight: 600; display: block; }
+  #result .path { opacity: .7; }
+  #result .hint { opacity: .55; font-size: 1rem; }
+</style>
+</head>
+<body>
+<h1>Feeling Wheel</h1>
+<div id="wrap"><svg id="wheel" viewBox="-500 -500 1000 1000" aria-label="Feeling wheel"></svg></div>
+<div id="result"><span class="hint">Tap the word closest to what you feel.</span></div>
+
+<script>
+// Core feeling -> secondary -> outer words
+const DATA = [
+  { name: "Joyful", hue: 48, kids: [
+    ["Excited",   ["Energetic", "Daring"]],
+    ["Playful",   ["Amused", "Creative"]],
+    ["Hopeful",   ["Optimistic", "Eager"]],
+    ["Cheerful",  ["Delighted", "Pleased"]] ]},
+  { name: "Powerful", hue: 25, kids: [
+    ["Confident",  ["Capable", "Assured"]],
+    ["Proud",      ["Accomplished", "Worthy"]],
+    ["Respected",  ["Valued", "Appreciated"]],
+    ["Courageous", ["Bold", "Determined"]] ]},
+  { name: "Mad", hue: 0, kids: [
+    ["Frustrated", ["Annoyed", "Irritated"]],
+    ["Resentful",  ["Bitter", "Jealous"]],
+    ["Angry",      ["Furious", "Enraged"]],
+    ["Critical",   ["Skeptical", "Dismissive"]] ]},
+  { name: "Scared", hue: 280, kids: [
+    ["Anxious",     ["Worried", "Nervous"]],
+    ["Insecure",    ["Inadequate", "Inferior"]],
+    ["Overwhelmed", ["Stressed", "Helpless"]],
+    ["Confused",    ["Bewildered", "Lost"]] ]},
+  { name: "Sad", hue: 215, kids: [
+    ["Lonely",  ["Isolated", "Abandoned"]],
+    ["Hurt",    ["Disappointed", "Wounded"]],
+    ["Guilty",  ["Ashamed", "Remorseful"]],
+    ["Down",    ["Gloomy", "Empty"]] ]},
+  { name: "Peaceful", hue: 140, kids: [
+    ["Content",  ["Satisfied", "Comfortable"]],
+    ["Calm",     ["Relaxed", "Serene"]],
+    ["Grateful", ["Thankful", "Fortunate"]],
+    ["Loving",   ["Tender", "Trusting"]] ]},
+];
+
+const R0 = 70, R1 = 200, R2 = 330, R3 = 495;   // ring radii
+const NS = "http://www.w3.org/2000/svg";
+const svg = document.getElementById("wheel");
+const result = document.getElementById("result");
+const allSegs = [];
+
+function pt(r, a) { // a in degrees, 0 = up, clockwise
+  const t = (a - 90) * Math.PI / 180;
+  return [r * Math.cos(t), r * Math.sin(t)];
+}
+function arcPath(r1, r2, a1, a2) {
+  const large = a2 - a1 > 180 ? 1 : 0;
+  const [x1, y1] = pt(r2, a1), [x2, y2] = pt(r2, a2);
+  const [x3, y3] = pt(r1, a2), [x4, y4] = pt(r1, a1);
+  return `M${x1} ${y1} A${r2} ${r2} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${r1} ${r1} 0 ${large} 0 ${x4} ${y4}Z`;
+}
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  (parent || svg).appendChild(e);
+  return e;
+}
+function color(hue, level) {
+  const light = [52, 66, 80][level], sat = [70, 62, 55][level];
+  return `hsl(${hue} ${sat}% ${light}%)`;
+}
+
+// Everything that turns lives in this group
+const spinner = el("g", {});
+let angle = 0;          // current wheel rotation in degrees
+const labels = [];
+
+// Labels are re-oriented as the wheel turns so text stays readable.
+// kind "radial": runs outward along the radius (outer rings)
+// kind "tangent": runs across the segment (inner ring)
+function addLabel(text, r1, r2, a, size, kind, cls) {
+  const [x, y] = pt((r1 + r2) / 2, a);
+  const t = el("text", { x, y, class: "lbl " + (cls || ""), "font-size": size,
+    "text-anchor": "middle", "dominant-baseline": "central" }, spinner);
+  t.textContent = text;
+  labels.push({ t, x, y, a, kind });
+}
+function orientLabels() {
+  for (const L of labels) {
+    const A = (((L.a + angle) % 360) + 360) % 360;   // where it sits on screen
+    let rot;
+    if (L.kind === "radial") rot = (A - 90) + (A > 180 ? 180 : 0);
+    else rot = A + (A > 90 && A < 270 ? 180 : 0);
+    L.t.setAttribute("transform", `rotate(${rot - angle} ${L.x} ${L.y})`);
+  }
+}
+function setAngle(a) {
+  angle = a;
+  spinner.setAttribute("transform", `rotate(${angle})`);
+  orientLabels();
+}
+
+// Spin so that the given angle ends up at the top, with an extra full turn for fun
+let anim = null;
+function spinTo(segAngle) {
+  if (anim) cancelAnimationFrame(anim);
+  const start = angle;
+  let delta = ((-segAngle - start) % 360 + 360) % 360;   // clockwise distance
+  if (delta > 180) delta -= 360;                          // take the shorter way...
+  delta += delta >= 0 ? 360 : -360;                       // ...plus one extra lap
+  const dur = 1400, t0 = performance.now();
+  const ease = p => 1 - Math.pow(1 - p, 4);
+  function step(now) {
+    const p = Math.min(1, (now - t0) / dur);
+    setAngle(start + delta * ease(p));
+    if (p < 1) anim = requestAnimationFrame(step);
+    else { anim = null; setAngle(((angle % 360) + 360) % 360); }
+  }
+  anim = requestAnimationFrame(step);
+}
+
+let selected = null;
+function select(seg) {
+  if (selected === seg) { clear(); return; }
+  selected = seg;
+  spinTo(seg.mid);
+  svg.classList.add("has-sel");
+  allSegs.forEach(s => s.el.classList.toggle("on", seg.chain.includes(s)));
+  const names = seg.chain.map(s => s.name);
+  result.innerHTML = `<span class="main">${names[names.length - 1]}</span>` +
+    (names.length > 1 ? `<span class="path">${names.join(" › ")}</span>` : "");
+}
+function clear() {
+  selected = null;
+  svg.classList.remove("has-sel");
+  allSegs.forEach(s => s.el.classList.remove("on"));
+  result.innerHTML = `<span class="hint">Tap the word closest to what you feel.</span>`;
+}
+
+const coreSpan = 360 / DATA.length;
+DATA.forEach((core, i) => {
+  const a1 = i * coreSpan, a2 = a1 + coreSpan;
+  const coreSeg = { name: core.name, mid: (a1 + a2) / 2 };
+  coreSeg.chain = [coreSeg];
+  coreSeg.el = el("path", { d: arcPath(R0, R1, a1, a2), fill: color(core.hue, 0), class: "seg" }, spinner);
+  coreSeg.el.addEventListener("click", () => select(coreSeg));
+  allSegs.push(coreSeg);
+  addLabel(core.name, R0, R1, (a1 + a2) / 2, 30, "tangent", "core");
+
+  const midSpan = coreSpan / core.kids.length;
+  core.kids.forEach(([mid, outers], j) => {
+    const b1 = a1 + j * midSpan, b2 = b1 + midSpan;
+    const midSeg = { name: mid, mid: (b1 + b2) / 2 };
+    midSeg.chain = [coreSeg, midSeg];
+    midSeg.el = el("path", { d: arcPath(R1, R2, b1, b2), fill: color(core.hue, 1), class: "seg" }, spinner);
+    midSeg.el.addEventListener("click", () => select(midSeg));
+    allSegs.push(midSeg);
+    addLabel(mid, R1, R2, (b1 + b2) / 2, mid.length > 10 ? 18 : 21, "radial");
+
+    const outSpan = midSpan / outers.length;
+    outers.forEach((word, k) => {
+      const c1 = b1 + k * outSpan, c2 = c1 + outSpan;
+      const outSeg = { name: word, mid: (c1 + c2) / 2 };
+      outSeg.chain = [coreSeg, midSeg, outSeg];
+      outSeg.el = el("path", { d: arcPath(R2, R3, c1, c2), fill: color(core.hue, 2), class: "seg" }, spinner);
+      outSeg.el.addEventListener("click", () => select(outSeg));
+      allSegs.push(outSeg);
+      addLabel(word, R2, R3, (c1 + c2) / 2, word.length > 10 ? 16 : 18, "radial");
+    });
+  });
+});
+
+orientLabels();
+
+// Pointer at the top showing which feeling is selected
+el("path", { d: "M-16 -500 L16 -500 L0 -474 Z", fill: "#333", stroke: "#fff", "stroke-width": 2 });
+
+// Center: tap to clear
+const c = el("circle", { id: "center", r: R0 - 2, cx: 0, cy: 0, fill: "#fff" });
+c.addEventListener("click", clear);
+el("text", { x: 0, y: 0, class: "lbl", "font-size": 20, "text-anchor": "middle",
+  "dominant-baseline": "central" }).textContent = "I feel…";
+</script>
+</body>
+</html>
