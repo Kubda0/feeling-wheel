@@ -34,6 +34,7 @@
   }
   #result .main { font-size: 1.5rem; font-weight: 600; display: block; }
   #result .path { opacity: .7; }
+  #result .note { display: block; margin-top: 6px; }
   #result .hint { opacity: .55; font-size: 1rem; }
   .tabs { display: flex; gap: 4px; margin-bottom: 12px; background: rgba(128,128,128,.15); padding: 4px; border-radius: 10px; }
   .tabs button { font: inherit; font-size: 1rem; border: 0; background: transparent; color: inherit;
@@ -187,7 +188,8 @@ function show(seg) {
   allSegs.forEach(s => s.el.classList.toggle("on", seg.chain.includes(s)));
   const names = seg.chain.map(s => s.name);
   result.innerHTML = `<span class="main">${names[names.length - 1]}</span>` +
-    (names.length > 1 ? `<span class="path">${names.join(" › ")}</span>` : "");
+    (names.length > 1 ? `<span class="path">${names.join(" › ")}</span>` : "") +
+    (NOTE[seg.name] ? `<span class="note">${NOTE[seg.name]}</span>` : "");
 }
 function clear() {
   selected = null;
