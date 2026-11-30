@@ -19,7 +19,7 @@
     body { background: #1b1b1d; color: #eee; }
   }
   h1 { font-size: 1.25rem; font-weight: 600; margin: 4px 0 12px; }
-  #wrap { width: min(96vw, calc(100svh - 230px), 760px); min-width: 280px; aspect-ratio: 1; }
+  #wrap { width: min(96vw, calc(100svh - 270px), 760px); min-width: 280px; aspect-ratio: 1; }
   svg { width: 100%; height: 100%; display: block; touch-action: manipulation; }
   .seg { cursor: pointer; stroke: #fff; stroke-width: 1.5; transition: opacity .15s; }
   @media (prefers-color-scheme: dark) { .seg { stroke: #1b1b1d; } }
@@ -43,6 +43,9 @@
     padding: 6px 22px; border-radius: 7px; cursor: pointer; }
   .tabs button.active { background: #fff; color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .hidden { display: none !important; }
+  #searchBox { margin-bottom: 8px; }
+  #search { font: inherit; font-size: 1rem; width: 240px; padding: 6px 12px; border-radius: 8px;
+    border: 1px solid rgba(128,128,128,.5); background: transparent; color: inherit; }
   #quiz { width: min(96vw, 560px); }
   #quiz h2 { font-size: 1.3rem; font-weight: 600; margin: 8px 0 16px; text-align: center; }
   .choice { display: block; width: 100%; text-align: left; font: inherit; color: #222;
@@ -63,6 +66,7 @@
 <body>
 <h1>Feeling Wheel</h1>
 <div class="tabs"><button id="tabWheel" class="active">Wheel</button><button id="tabQuiz">Quiz</button></div>
+<div id="searchBox"><input id="search" list="feelingList" placeholder="Find a feeling…" autocomplete="off"><datalist id="feelingList"></datalist></div>
 <div id="quiz" class="hidden"></div>
 <div id="wrap"><svg id="wheel" viewBox="-500 -500 1000 1000" aria-label="Feeling wheel"></svg></div>
 <div id="result"><span class="hint">Tap the word closest to what you feel.</span></div>
@@ -71,10 +75,10 @@
 // Core feeling -> secondary -> outer words
 const DATA = [
   { name: "Joyful", hue: 50, kids: [
-    ["Excited",   ["Energetic", "Daring"]],
-    ["Playful",   ["Amused", "Creative"]],
+    ["Excited",   ["Energetic", "Daring", "Thrilled"]],
+    ["Playful",   ["Amused", "Creative", "Silly"]],
     ["Hopeful",   ["Optimistic", "Eager"]],
-    ["Cheerful",  ["Delighted", "Pleased"]] ]},
+    ["Cheerful",  ["Happy", "Delighted", "Pleased"]] ]},
   { name: "Powerful", hue: 22, kids: [
     ["Confident",  ["Capable", "Assured"]],
     ["Proud",      ["Accomplished", "Worthy"]],
@@ -82,7 +86,7 @@ const DATA = [
     ["Courageous", ["Bold", "Determined"]] ]},
   { name: "Mad", hue: 0, kids: [
     ["Frustrated", ["Annoyed", "Irritated"]],
-    ["Resentful",  ["Bitter", "Jealous"]],
+    ["Resentful",  ["Bitter", "Jealous", "Envious"]],
     ["Angry",      ["Furious", "Enraged"]],
     ["Critical",   ["Skeptical", "Dismissive"]] ]},
   { name: "Heartbroken", hue: 318, kids: [
@@ -91,6 +95,7 @@ const DATA = [
     ["Betrayed", ["Deceived", "Used"]],
     ["Longing",  ["Nostalgic", "Homesick"]] ]},
   { name: "Scared", hue: 280, kids: [
+    ["Frightened",  ["Terrified", "Panicked"]],
     ["Anxious",     ["Worried", "Nervous"]],
     ["Insecure",    ["Inadequate", "Inferior"]],
     ["Overwhelmed", ["Stressed", "Helpless"]],
@@ -99,7 +104,7 @@ const DATA = [
     ["Lonely",  ["Isolated", "Abandoned"]],
     ["Hurt",    ["Disappointed", "Wounded"]],
     ["Guilty",  ["Ashamed", "Remorseful"]],
-    ["Down",    ["Gloomy", "Empty"]] ]},
+    ["Down",    ["Gloomy", "Empty", "Hopeless"]] ]},
   { name: "Disgusted", hue: 75, kids: [
     ["Embarrassed",   ["Humiliated", "Self-conscious"]],
     ["Disapproving",  ["Offended", "Judgmental"]],
@@ -114,7 +119,8 @@ const DATA = [
     ["Content",  ["Satisfied", "Comfortable", "Relieved"]],
     ["Calm",     ["Relaxed", "Serene"]],
     ["Grateful", ["Thankful", "Fortunate"]],
-    ["Loving",   ["Tender", "Trusting"]] ]},
+    ["Loving",   ["Tender", "Trusting"]],
+    ["Cared for", ["Loved", "Safe", "Secure"]] ]},
   { name: "Surprised", hue: 188, kids: [
     ["Startled", ["Shocked", "Jumpy"]],
     ["Amazed",   ["Astonished", "Awed"]],
@@ -224,9 +230,15 @@ function clear() {
   result.innerHTML = `<span class="hint">Tap the word closest to what you feel.</span>`;
 }
 
-const coreSpan = 360 / DATA.length;
+// Every outer word gets the same width, so sections with more words are wider
+const totalOuter = DATA.reduce((n, c) => n + c.kids.reduce((m, [, o]) => m + o.length, 0), 0);
+const wordSpan = 360 / totalOuter;
+const coreStarts = [];
+let nextStart = 0;
 DATA.forEach((core, i) => {
-  const a1 = i * coreSpan, a2 = a1 + coreSpan;
+  const coreWords = core.kids.reduce((m, [, o]) => m + o.length, 0);
+  const a1 = nextStart, a2 = a1 + coreWords * wordSpan;
+  coreStarts.push(a1); nextStart = a2;
   const coreSeg = { name: core.name, mid: (a1 + a2) / 2 };
   coreSeg.chain = [coreSeg];
   coreSeg.el = el("path", { d: arcPath(R0, R1, a1, a2), fill: color(core.hue, 0), class: "seg" }, spinner);
@@ -234,9 +246,9 @@ DATA.forEach((core, i) => {
   allSegs.push(coreSeg);
   addLabel(core.name, R0, R1, (a1 + a2) / 2, 26, "radial", "core");
 
-  const midSpan = coreSpan / core.kids.length;
+  let b2 = a1;
   core.kids.forEach(([mid, outers], j) => {
-    const b1 = a1 + j * midSpan, b2 = b1 + midSpan;
+    const b1 = b2; b2 = b1 + outers.length * wordSpan;
     const midSeg = { name: mid, mid: (b1 + b2) / 2 };
     midSeg.chain = [coreSeg, midSeg];
     midSeg.el = el("path", { d: arcPath(R1, R2, b1, b2), fill: color(core.hue, 1), class: "seg" }, spinner);
@@ -244,7 +256,7 @@ DATA.forEach((core, i) => {
     allSegs.push(midSeg);
     addLabel(mid, R1, R2, (b1 + b2) / 2, mid.length > 10 ? 18 : 21, "radial");
 
-    const outSpan = midSpan / outers.length;
+    const outSpan = wordSpan;
     outers.forEach((word, k) => {
       const c1 = b1 + k * outSpan, c2 = c1 + outSpan;
       const outSeg = { name: word, mid: (c1 + c2) / 2 };
@@ -258,8 +270,8 @@ DATA.forEach((core, i) => {
 });
 
 // Thick lines between the core sections
-DATA.forEach((_, i) => {
-  const [x1, y1] = pt(R0, i * coreSpan), [x2, y2] = pt(R3 + 2, i * coreSpan);
+coreStarts.forEach(a => {
+  const [x1, y1] = pt(R0, a), [x2, y2] = pt(R3 + 2, a);
   el("line", { x1, y1, x2, y2, class: "divider" }, spinner);
 });
 orientLabels();
@@ -281,13 +293,29 @@ function showTab(which) {
   tabQuiz.classList.toggle("active", q); tabWheel.classList.toggle("active", !q);
   quizEl.classList.toggle("hidden", !q);
   wrap.classList.toggle("hidden", q); result.classList.toggle("hidden", q);
+  document.getElementById("searchBox").classList.toggle("hidden", q);
   if (q && !quizEl.innerHTML) startQuiz();
 }
 tabWheel.addEventListener("click", () => showTab("wheel"));
 tabQuiz.addEventListener("click", () => showTab("quiz"));
 
+// ---------- Search ----------
+const searchEl = document.getElementById("search");
+document.getElementById("feelingList").innerHTML =
+  [...new Set(allSegs.map(s => s.name))].sort().map(n => `<option value="${n}">`).join("");
+function findFeeling(exactOnly) {
+  const q = searchEl.value.trim().toLowerCase();
+  if (!q) return;
+  const seg = allSegs.find(s => s.name.toLowerCase() === q) ||
+    (!exactOnly && allSegs.find(s => s.name.toLowerCase().startsWith(q)));
+  if (seg) { show(seg); searchEl.value = ""; searchEl.blur(); }
+}
+searchEl.addEventListener("input", () => findFeeling(true));   // picked from the list
+searchEl.addEventListener("keydown", e => { if (e.key === "Enter") findFeeling(false); });
+
 // ---------- Quiz ----------
 const DESC = {
+  Frightened: "Afraid right now, maybe very afraid", "Cared for": "Loved, safe, looked after",
   Heartbroken: "Loss, rejection or longing", Tired: "Low energy, flat or bored",
   Disgusted: "Something feels wrong, gross or awkward", Surprised: "Caught off guard, amazed or curious",
   Grieving: "Lost someone or something important", Rejected: "Pushed away or not wanted",
@@ -364,6 +392,18 @@ function renderQuiz(path) {
 
 // Short note shown with each quiz result
 const NOTE = {
+  Happy: "Happiness is worth noticing. Enjoy it.",
+  Thrilled: "This is a big, bright feeling. Enjoy every bit of it.",
+  Silly: "Being silly is good for you. Let it happen.",
+  Envious: "Envy can show you what you want for yourself. That's useful to know.",
+  Frightened: "Fear is your body trying to protect you. If you're safe, slow breathing can help.",
+  Terrified: "This is a lot of fear. If you're in danger, get help. If you're safe, breathe slowly and let it pass.",
+  Panicked: "Panic feels overwhelming, but it passes. Breathe out slowly and count to ten.",
+  Hopeless: "Hopelessness is very hard to carry alone. Please talk to someone you trust, or call or text 988 if it gets heavy.",
+  "Cared for": "Being cared for is a gift. Let it in.",
+  Loved: "You are loved. Hold on to this feeling.",
+  Safe: "Feeling safe lets you rest. Enjoy it.",
+  Secure: "Steady ground under your feet. That's a good place to be.",
   // Heartbroken
   Grieving: "Grief is love with nowhere to go. Give it the time it needs.",
   Mourning: "Mourning takes as long as it takes. Be patient with yourself.",
