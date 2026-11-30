@@ -54,6 +54,7 @@
   .answer .main { font-size: 2rem; font-weight: 600; display: block; margin: 6px 0; }
   .answer .path { opacity: .7; display: block; margin-bottom: 18px; }
   .answer button { margin: 0 6px; }
+  .answer .note { font-size: 1.15rem; line-height: 1.5; max-width: 440px; margin: -6px auto 22px; }
 </style>
 </head>
 <body>
@@ -312,12 +313,95 @@ function renderQuiz(path) {
   if (back) back.addEventListener("click", () => renderQuiz(qHistory.pop()));
 }
 
+
+// Short note shown with each quiz result
+const NOTE = {
+  // Joyful
+  Excited: "Excitement is energy looking for somewhere to go. Enjoy it.",
+  Energetic: "A good day to get things done. Make the most of it.",
+  Daring: "Feeling bold is a gift. Go try the thing.",
+  Playful: "Fun is good for you. Let yourself play.",
+  Amused: "Laughter is one of the best feelings there is. Enjoy it.",
+  Creative: "Ideas are flowing. Catch them while they're here.",
+  Hopeful: "Hope makes the road ahead feel lighter. Hold on to it.",
+  Optimistic: "Optimism is a great feeling. Enjoy it.",
+  Eager: "Looking forward to something is half the fun.",
+  Cheerful: "Good spirits are worth savoring. Enjoy the day.",
+  Delighted: "Something went right. Take a moment to enjoy it.",
+  Pleased: "It's nice when things work out. Let it sink in.",
+  // Powerful
+  Confident: "You trust yourself right now. That's worth noticing.",
+  Capable: "You know you can handle this. You probably can.",
+  Assured: "Steady and sure is a good place to be.",
+  Proud: "You earned this. Let yourself feel it.",
+  Accomplished: "You did something real. Take credit for it.",
+  Worthy: "You are. Remember this feeling on harder days.",
+  Respected: "Being seen for what you bring feels good. Enjoy it.",
+  Valued: "You matter to people. That's worth remembering.",
+  Appreciated: "Someone noticed. Let that land.",
+  Courageous: "Facing something hard takes strength. You have it.",
+  Bold: "Bold moves start with this feeling. Use it well.",
+  Determined: "You've set your mind to it. Keep going.",
+  // Mad
+  Frustrated: "Being blocked is tiring. A short break can help you find another way.",
+  Annoyed: "Small things add up. It's okay to step away for a minute.",
+  Irritated: "Something is rubbing you the wrong way. Notice what it is.",
+  Resentful: "Resentment is heavy to carry. It may be worth saying what's unfair.",
+  Bitter: "Bitterness often comes from an old hurt. Be gentle with yourself.",
+  Jealous: "Jealousy can point to something you want. That's useful to know.",
+  Angry: "Anger is a signal that something matters. Take a breath before acting on it.",
+  Furious: "This is a lot of anger. Give it time to cool before you decide anything.",
+  Enraged: "This is intense. Step away and let your body settle first.",
+  Critical: "Doubt has its uses. Check whether it's helping you right now.",
+  Skeptical: "Questioning things is healthy. Ask the questions.",
+  Dismissive: "Shutting something out can be a way of protecting yourself. Notice what it is.",
+  // Scared
+  Anxious: "Worry is hard to sit with. Slow breathing can take the edge off.",
+  Worried: "Worry is your mind trying to protect you. Try writing down what's on it.",
+  Nervous: "Nerves often show up before something that matters to you.",
+  Insecure: "Everyone doubts themselves sometimes. It doesn't make it true.",
+  Inadequate: "Feeling not enough is painful, and it's usually not accurate.",
+  Inferior: "Comparing yourself to others rarely tells the whole story.",
+  Overwhelmed: "Too much at once is hard. Pick one small thing to do next.",
+  Stressed: "Stress builds up. Take a break and do one thing at a time.",
+  Helpless: "Feeling stuck is hard. Reaching out to someone can help.",
+  Confused: "Not knowing is uncomfortable. It's okay to take time to figure it out.",
+  Bewildered: "When nothing makes sense, slow down and take it one piece at a time.",
+  Lost: "Feeling lost happens. You don't have to have the answer today.",
+  // Sad
+  Lonely: "Loneliness hurts. Reaching out to one person can make a difference.",
+  Isolated: "Being cut off is hard. A call or a walk outside can help.",
+  Abandoned: "Feeling left behind is painful. You deserve people who show up.",
+  Hurt: "Being hurt is real. Take care of yourself.",
+  Disappointed: "It's hard when things don't turn out. It's okay to feel let down.",
+  Wounded: "Feeling wounded hurts. Take care of yourself.",
+  Guilty: "Guilt can point to something you want to make right.",
+  Ashamed: "Shame is heavy. You are more than what happened.",
+  Remorseful: "Regret means you care. Be as kind to yourself as you'd be to a friend.",
+  Down: "Low days happen. Go easy on yourself today.",
+  Gloomy: "Some days are grey. A little light or movement can help.",
+  Empty: "Feeling empty is hard to describe and hard to feel. Talking to someone can help.",
+  // Peaceful
+  Content: "You have what you need right now. Enjoy it.",
+  Satisfied: "Things are good enough, and that's a fine feeling.",
+  Comfortable: "Being at ease is worth savoring.",
+  Calm: "Calm is precious. Enjoy the quiet.",
+  Relaxed: "Nothing to fix right now. Let yourself rest.",
+  Serene: "A peaceful moment. Stay in it as long as you can.",
+  Grateful: "Gratitude makes good things feel bigger. Enjoy it.",
+  Thankful: "Maybe let someone know you're thankful for them.",
+  Fortunate: "Good fortune is worth noticing. Enjoy it.",
+  Loving: "Warmth toward others is one of the best feelings there is.",
+  Tender: "Tenderness is a gentle feeling. Let it be.",
+  Trusting: "Trust makes everything easier. It's good to feel it.",
+};
 function renderAnswer(path) {
   const names = path.slice(1).filter(Boolean);
   const seg = segByPath[names.join("/")];
   quizEl.innerHTML = `<div class="answer"><div>You may be feeling</div>
     <span class="main">${names[names.length - 1]}</span>
     <span class="path">${names.join(" › ")}</span>
+    ${NOTE[names[names.length - 1]] ? `<p class="note">${NOTE[names[names.length - 1]]}</p>` : ""}
     <button id="qShow">Show on wheel</button><button id="qBack">Back</button><button id="qAgain">Start over</button></div>`;
   document.getElementById("qShow").addEventListener("click", () => { showTab("wheel"); show(seg); });
   document.getElementById("qBack").addEventListener("click", () => renderQuiz(qHistory.pop()));
