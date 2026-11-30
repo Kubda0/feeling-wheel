@@ -35,10 +35,31 @@
   #result .main { font-size: 1.5rem; font-weight: 600; display: block; }
   #result .path { opacity: .7; }
   #result .hint { opacity: .55; font-size: 1rem; }
+  .tabs { display: flex; gap: 4px; margin-bottom: 12px; background: rgba(128,128,128,.15); padding: 4px; border-radius: 10px; }
+  .tabs button { font: inherit; font-size: 1rem; border: 0; background: transparent; color: inherit;
+    padding: 6px 22px; border-radius: 7px; cursor: pointer; }
+  .tabs button.active { background: #fff; color: #222; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .hidden { display: none !important; }
+  #quiz { width: min(96vw, 560px); }
+  #quiz h2 { font-size: 1.3rem; font-weight: 600; margin: 8px 0 16px; text-align: center; }
+  .choice { display: block; width: 100%; text-align: left; font: inherit; color: #222;
+    border: 0; border-radius: 10px; padding: 12px 16px; margin: 0 0 10px; cursor: pointer; }
+  .choice b { display: block; font-size: 1.1rem; }
+  .choice span { opacity: .75; }
+  .choice:hover { filter: brightness(.95); }
+  .qnav { display: flex; justify-content: space-between; margin-top: 8px; }
+  .qnav button, .answer button { font: inherit; border: 1px solid rgba(128,128,128,.5); background: transparent;
+    color: inherit; border-radius: 8px; padding: 6px 14px; cursor: pointer; }
+  .answer { text-align: center; }
+  .answer .main { font-size: 2rem; font-weight: 600; display: block; margin: 6px 0; }
+  .answer .path { opacity: .7; display: block; margin-bottom: 18px; }
+  .answer button { margin: 0 6px; }
 </style>
 </head>
 <body>
 <h1>Feeling Wheel</h1>
+<div class="tabs"><button id="tabWheel" class="active">Wheel</button><button id="tabQuiz">Quiz</button></div>
+<div id="quiz" class="hidden"></div>
 <div id="wrap"><svg id="wheel" viewBox="-500 -500 1000 1000" aria-label="Feeling wheel"></svg></div>
 <div id="result"><span class="hint">Tap the word closest to what you feel.</span></div>
 
@@ -136,13 +157,13 @@ function setAngle(a) {
 
 // Spin so that the given angle ends up at the top, with an extra full turn for fun
 let anim = null;
-function spinTo(segAngle) {
+function spinTo(segAngle, extraLap) {
   if (anim) cancelAnimationFrame(anim);
   const start = angle;
   let delta = ((-segAngle - start) % 360 + 360) % 360;   // clockwise distance
   if (delta > 180) delta -= 360;                          // take the shorter way...
-  delta += delta >= 0 ? 360 : -360;                       // ...plus one extra lap
-  const dur = 1400, t0 = performance.now();
+  if (extraLap) delta += delta >= 0 ? 360 : -360;         // ...plus one extra lap for inner-circle picks
+  const dur = extraLap ? 1400 : 500, t0 = performance.now();
   const ease = p => 1 - Math.pow(1 - p, 4);
   function step(now) {
     const p = Math.min(1, (now - t0) / dur);
@@ -156,8 +177,11 @@ function spinTo(segAngle) {
 let selected = null;
 function select(seg) {
   if (selected === seg) { clear(); return; }
+  show(seg);
+}
+function show(seg) {
   selected = seg;
-  spinTo(seg.mid);
+  spinTo(seg.mid, seg.chain.length === 1);
   svg.classList.add("has-sel");
   allSegs.forEach(s => s.el.classList.toggle("on", seg.chain.includes(s)));
   const names = seg.chain.map(s => s.name);
@@ -214,6 +238,91 @@ const c = el("circle", { id: "center", r: R0 - 2, cx: 0, cy: 0, fill: "#fff" });
 c.addEventListener("click", clear);
 el("text", { x: 0, y: 0, class: "lbl", "font-size": 20, "text-anchor": "middle",
   "dominant-baseline": "central" }).textContent = "I feel…";
+
+// ---------- Tabs ----------
+const tabWheel = document.getElementById("tabWheel"), tabQuiz = document.getElementById("tabQuiz");
+const wrap = document.getElementById("wrap"), quizEl = document.getElementById("quiz");
+function showTab(which) {
+  const q = which === "quiz";
+  tabQuiz.classList.toggle("active", q); tabWheel.classList.toggle("active", !q);
+  quizEl.classList.toggle("hidden", !q);
+  wrap.classList.toggle("hidden", q); result.classList.toggle("hidden", q);
+  if (q && !quizEl.innerHTML) startQuiz();
+}
+tabWheel.addEventListener("click", () => showTab("wheel"));
+tabQuiz.addEventListener("click", () => showTab("quiz"));
+
+// ---------- Quiz ----------
+const DESC = {
+  Joyful: "Energized, lighthearted, glad", Powerful: "Strong, capable, valued", Peaceful: "Settled, at ease, warm",
+  Mad: "Something is wrong or unfair", Scared: "Something might go wrong", Sad: "Something is missing or lost",
+  Excited: "Full of energy, ready for something", Playful: "In the mood for fun",
+  Hopeful: "Looking forward to what's coming", Cheerful: "In good spirits",
+  Confident: "Sure I can handle it", Proud: "Pleased with what I've done",
+  Respected: "Others see my worth", Courageous: "Ready to face something hard",
+  Frustrated: "Blocked from what I want", Resentful: "Treated unfairly and still holding onto it",
+  Angry: "Strong, hot anger", Critical: "Finding fault, doubting others",
+  Anxious: "Worried about what might happen", Insecure: "Not sure I'm good enough",
+  Overwhelmed: "Too much to handle", Confused: "Unsure what's going on",
+  Lonely: "Cut off from other people", Hurt: "Let down or wounded by someone",
+  Guilty: "I did something I regret", Down: "Low and heavy",
+  Content: "I have what I need", Calm: "Quiet and relaxed",
+  Grateful: "Thankful for something or someone", Loving: "Warm toward someone",
+};
+const segByPath = {};
+allSegs.forEach(s => { segByPath[s.chain.map(c => c.name).join("/")] = s; });
+const hueOf = name => DATA.find(c => c.name === name).hue;
+
+let qHistory = [];
+function startQuiz() { qHistory = []; renderQuiz([]); }
+
+// path = names chosen so far; "pleasant"/"unpleasant" is the first step
+function renderQuiz(path) {
+  let title, opts = [];
+  if (path.length === 0) {
+    title = "Overall, does the feeling seem pleasant or unpleasant?";
+    opts = [
+      { label: "Pleasant", desc: "Something I'd like to keep feeling", next: ["pleasant"], bg: "hsl(48 60% 85%)" },
+      { label: "Unpleasant", desc: "Something I'd rather not feel", next: ["unpleasant"], bg: "hsl(215 50% 87%)" },
+    ];
+  } else if (path.length === 1) {
+    title = "Which is closest?";
+    const names = path[0] === "pleasant" ? ["Joyful", "Powerful", "Peaceful"] : ["Mad", "Scared", "Sad"];
+    opts = names.map(n => ({ label: n, desc: DESC[n], next: [path[0], n], bg: color(hueOf(n), 2) }));
+  } else if (path.length === 2) {
+    const core = DATA.find(c => c.name === path[1]);
+    title = `Feeling ${core.name.toLowerCase()}. Which fits better?`;
+    opts = core.kids.map(([m]) => ({ label: m, desc: DESC[m], next: [path[0], path[1], m], bg: color(core.hue, 2) }));
+  } else if (path.length === 3) {
+    const core = DATA.find(c => c.name === path[1]);
+    const outers = core.kids.find(([m]) => m === path[2])[1];
+    title = `Feeling ${path[2].toLowerCase()}. Any of these more exact?`;
+    opts = outers.map(o => ({ label: o, desc: "", next: [...path, o], bg: color(core.hue, 2) }));
+    opts.push({ label: `Just ${path[2].toLowerCase()}`, desc: "", next: [...path, null], bg: color(core.hue, 2) });
+  } else {
+    return renderAnswer(path);
+  }
+  quizEl.innerHTML = `<h2>${title}</h2>` +
+    opts.map((o, i) => `<button class="choice" data-i="${i}" style="background:${o.bg}"><b>${o.label}</b>${o.desc ? `<span>${o.desc}</span>` : ""}</button>`).join("") +
+    `<div class="qnav">${path.length ? '<button id="qBack">Back</button>' : "<span></span>"}<span></span></div>`;
+  quizEl.querySelectorAll(".choice").forEach(b => b.addEventListener("click", () => {
+    qHistory.push(path); renderQuiz(opts[+b.dataset.i].next);
+  }));
+  const back = document.getElementById("qBack");
+  if (back) back.addEventListener("click", () => renderQuiz(qHistory.pop()));
+}
+
+function renderAnswer(path) {
+  const names = path.slice(1).filter(Boolean);
+  const seg = segByPath[names.join("/")];
+  quizEl.innerHTML = `<div class="answer"><div>You may be feeling</div>
+    <span class="main">${names[names.length - 1]}</span>
+    <span class="path">${names.join(" › ")}</span>
+    <button id="qShow">Show on wheel</button><button id="qBack">Back</button><button id="qAgain">Start over</button></div>`;
+  document.getElementById("qShow").addEventListener("click", () => { showTab("wheel"); show(seg); });
+  document.getElementById("qBack").addEventListener("click", () => renderQuiz(qHistory.pop()));
+  document.getElementById("qAgain").addEventListener("click", startQuiz);
+}
 </script>
 </body>
 </html>
